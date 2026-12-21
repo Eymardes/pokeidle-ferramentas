@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 10px;
+         background: #1e1f24; color: #e8e8ea; font: 13px system-ui, sans-serif; user-select: none; overflow: hidden; }
+  .grupo { display: flex; align-items: center; gap: 4px; }
+  .sep { width: 1px; height: 24px; background: #3a3b42; }
+  button, select { background: #2b2c33; color: inherit; border: 1px solid #3a3b42; border-radius: 6px;
+                   padding: 5px 10px; font: inherit; cursor: pointer; }
+  button:hover, select:hover { border-color: #5a5b66; }
+  button.ativo { background: #3d5afe; border-color: #3d5afe; color: #fff; }
+  button:disabled { opacity: .4; cursor: default; }
+  .aba { display: flex; align-items: center; gap: 6px; }
+  .aba .x { padding: 0 4px; border: none; background: none; opacity: .6; }
+  .aba .x:hover { opacity: 1; color: #ff6b6b; }
+  input.renomear { width: 110px; background: #111; color: #fff; border: 1px solid #3d5afe; border-radius: 6px; padding: 4px 6px; font: inherit; }
+  label { opacity: .7; }
+  #contas { overflow-x: auto; }
+  #ntfy-btn { margin-left: auto; }
+  input.topico { width: 190px; background: #111; color: #fff; border: 1px solid #3a3b42; border-radius: 6px; padding: 4px 6px; font: inherit; }
+  #ntfy-status { opacity: .8; white-space: nowrap; }
+</style>
+</head>
+<body>
+  <div class="grupo">
+    <button id="modo-abas">Abas</button>
+    <button id="modo-dividida">Tela dividida</button>
+  </div>
+  <div class="sep"></div>
+  <div class="grupo" id="telas-grupo">
+    <label>Telas:</label>
+    <button data-telas="1">1</button><button data-telas="2">2</button>
+    <button data-telas="3">3</button><button data-telas="4">4</button>
+  </div>
+  <div class="sep" id="telas-sep"></div>
+  <div class="grupo" id="contas"></div>
+  <button id="adicionar" title="Adicionar conta (máx. 4)">+ Conta</button>
+  <button id="ntfy-btn" title="Notificação no celular (ntfy)">🔔 Celular</button>
+
+<script>
+  const $ = (s) => document.querySelector(s);
+  const enviar = window.launcher.enviar;
+  let estado = null;
+  let editando = null; // id da conta sendo renomeada
+  let configNtfy = false; // true = a barra mostra a configuração do celular
+  let statusNtfy = '';
+
+  $('#ntfy-btn').onclick = () => { configNtfy = !configNtfy; statusNtfy = ''; desenhar(); };
+  window.launcher.aoTesteNtfy((ok) => {
+    statusNtfy = ok ? '✅ Enviado! Olhe o celular.' : '❌ Falhou. Confira o tópico e a internet.';
+    desenhar();
+  });
+
+  function desenharNtfy(box) {
+    const lab = document.createElement('label');
+    lab.textContent = 'Tópico ntfy:';
+    const inp = document.createElement('input');
+    inp.className = 'topico'; inp.value = estado.ntfy.topico; inp.placeholder = 'ex.: pokeidle-a8f3k2x9';
+    inp.spellcheck = false;
+    const gerar = document.createElement('button');
+    gerar.textContent = 'Gerar';
+    gerar.title = 'Cria um nome difícil de adivinhar';
+    gerar.onclick = () => { inp.value = 'pokeidle-' + Math.random().toString(36).slice(2, 12); };
+    const salvar = document.createElement('button');
+    salvar.textContent = 'Salvar';
+    salvar.onclick = () => {
+      if (inp.value && !/^[A-Za-z0-9_-]{1,64}$/.test(inp.value.trim())) { statusNtfy = 'Use só letras, números, - e _'; return desenhar(); }
+      statusNtfy = 'Salvo.';
+      enviar({ tipo: 'ntfy', topico: inp.value });
+    };
+    const testar = document.createElement('button');
+    testar.textContent = 'Testar';
+    testar.disabled = !estado.ntfy.topico;
+    testar.onclick = () => { statusNtfy = 'Enviando…'; desenhar(); enviar({ tipo: 'testar-ntfy' }); };
+    const capLab = document.createElement('label');
+    const cap = document.createElement('input');
+    cap.type = 'checkbox'; cap.checked = estado.ntfy.capturas;
+    cap.onchange = () => enviar({ tipo: 'ntfy', capturas: cap.checked });
+    capLab.append(cap, ' Avisar capturas comuns');
+    capLab.title = 'Shiny e avisos sempre chegam. Capturas comuns podem ser muitas, por isso vêm desligadas.';
+    const st = document.createElement('span');
+    st.id = 'ntfy-status'; st.textContent = statusNtfy;
+    box.append(lab, inp, gerar, salvar, testar, capLab, st);
+  }
+
+  $('#modo-abas').onclick = () => enviar({ tipo: 'modo', valor: 'abas' });
+  $('#modo-dividida').onclick = () => enviar({ tipo: 'modo', valor: 'dividida' });
+  $('#adicionar').onclick = () => enviar({ tipo: 'adicionar' });
+  document.querySelectorAll('[data-telas]').forEach(b => b.onclick = () => enviar({ tipo: 'telas', valor: Number(b.dataset.telas) }));
+
+  function opcoesContas(selecionada) {
+    return estado.contas.map(c => {
+      const o = document.createElement('option');
+      o.value = c.id; o.textContent = c.nome; o.selected = c.id === selecionada;
+      return o;
+    });
+  }
+
+  function desenhar() {
+    const e = estado;
+    const dividida = e.modo === 'dividida';
+    $('#modo-abas').classList.toggle('ativo', !dividida);
+    $('#modo-dividida').classList.toggle('ativo', dividida);
+    $('#telas-grupo').style.display = dividida ? '' : 'none';
+    $('#telas-sep').style.display = dividida ? '' : 'none';
+    document.querySelectorAll('[data-telas]').forEach(b => {
+      const n = Number(b.dataset.telas);
+      b.classList.toggle('ativo', n === e.telas);
+      b.disabled = n > Math.max(1, e.contas.length); // não dá para ter mais telas que contas
+    });
+    $('#adicionar').disabled = e.contas.length >= e.max;
+
+    const box = $('#contas');
+    box.innerHTML = '';
+    $('#ntfy-btn').classList.toggle('ativo', configNtfy);
+    if (configNtfy) {
+      desenharNtfy(box);
+    } else if (!dividida) {
+      // Modo abas: uma aba por conta. Duplo clique renomeia.
+      e.contas.forEach(c => {
+        const aba = document.createElement('div');
+        aba.className = 'aba';
+        if (editando === c.id) {
+          const inp = document.createElement('input');
+          inp.className = 'renomear'; inp.value = c.nome;
+          const ok = () => { editando = null; enviar({ tipo: 'renomear', id: c.id, valor: inp.value }); };
+          inp.onkeydown = (ev) => { if (ev.key === 'Enter') ok(); if (ev.key === 'Escape') { editando = null; desenhar(); } };
+          inp.onblur = ok;
+          aba.append(inp);
+          setTimeout(() => { inp.focus(); inp.select(); });
+        } else {
+          const b = document.createElement('button');
+          b.textContent = c.nome;
+          b.title = 'Clique para abrir. Duplo clique para renomear.';
+          b.classList.toggle('ativo', c.id === e.ativa);
+          b.onclick = () => enviar({ tipo: 'ativa', valor: c.id });
+          b.ondblclick = () => { editando = c.id; desenhar(); };
+          const x = document.createElement('button');
+          x.className = 'x'; x.textContent = '×'; x.title = 'Remover conta (apaga o login dela)';
+          // Dois cliques para remover: o primeiro pede confirmação
+          x.onclick = () => {
+            if (x.dataset.confirmar) return enviar({ tipo: 'remover', id: c.id });
+            x.dataset.confirmar = '1'; x.textContent = 'Remover?'; x.style.color = '#ff6b6b';
+            setTimeout(() => { delete x.dataset.confirmar; x.textContent = '×'; x.style.color = ''; }, 3000);
+          };
+          aba.append(b, x);
+        }
+        box.append(aba);
+      });
+    } else {
+      // Modo dividida: escolha qual conta vai em cada tela.
+      for (let i = 0; i < e.telas; i++) {
+        const lab = document.createElement('label');
+        lab.textContent = `Tela ${i + 1}:`;
+        const sel = document.createElement('select');
+        sel.append(...opcoesContas(e.paineis[i]));
+        sel.onchange = () => enviar({ tipo: 'painel', indice: i, valor: sel.value });
+        box.append(lab, sel);
+      }
+    }
+  }
+
+  window.launcher.aoMudarEstado((e) => { estado = e; desenhar(); });
+  enviar({ tipo: 'pronta' });
+</script>
+</body>
+</html>

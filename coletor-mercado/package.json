@@ -1,0 +1,20 @@
+{
+  "name": "coletor-mercado",
+  "version": "0.1.0",
+  "description": "Coletor de precos do Mercado do PokeIdle com alerta de flip (so leitura)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.exemplo.coletormercado",
+    "productName": "Coletor Mercado PokeIdle",
+    "win": { "target": "nsis" },
+    "linux": { "target": "AppImage" }
+  }
+}

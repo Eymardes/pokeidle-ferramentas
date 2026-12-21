@@ -1,0 +1,17 @@
+{
+  "name": "meu-launcher",
+  "version": "0.1.0",
+  "description": "Prototipo: varias contas de um jogo web numa janela so",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "build": {
+    "appId": "com.exemplo.meulauncher",
+    "productName": "Meu Launcher",
+    "win": { "target": "nsis" },
+    "mac": { "target": "dmg" },
+    "linux": { "target": "AppImage" }
+  }
+}

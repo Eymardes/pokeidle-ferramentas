@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Coletor do Mercado</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #16171b; color: #e8e8ea; font: 13px system-ui, sans-serif; }
+  #barra { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #1e1f24; border-bottom: 1px solid #2c2d34; }
+  #barra b { margin-right: 6px; }
+  button, input, select, textarea { background: #2b2c33; color: inherit; border: 1px solid #3a3b42; border-radius: 6px; padding: 5px 9px; font: inherit; }
+  button { cursor: pointer; } button:hover { border-color: #5a5b66; }
+  button.prim { background: #3d5afe; border-color: #3d5afe; color: #fff; }
+  .chip { padding: 3px 10px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
+  .ok { background: #1b5e20; } .alerta { background: #8a5a00; } .ruim { background: #8e2424; } .cinza { background: #3a3b42; }
+  #direita { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  #divisao { display: none; gap: 2px; } body.modo-dividida #divisao { display: flex; }
+  #divisao button { padding: 5px 7px; }
+  /* Tela dividida: o painel fica estreito, então a barra e as abas se apertam */
+  body.modo-dividida #resumo, body.modo-dividida #barra b { display: none; }
+  body.modo-dividida #barra { gap: 6px; padding: 0 6px; }
+  body.modo-dividida #direita { gap: 4px; }
+  body.modo-dividida #direita button { padding: 5px 7px; }
+  body.modo-dividida nav#abas { flex-wrap: wrap; padding: 6px 6px 0; }
+  body.modo-dividida nav#abas button { padding: 6px 9px; }
+  body.modo-dividida main { padding: 8px; }
+  body.modo-dividida .aba.duas { grid-template-columns: 1fr; }
+  nav#abas { display: flex; gap: 4px; padding: 8px 12px 0; background: #1e1f24; border-bottom: 1px solid #2c2d34; }
+  nav#abas button { border: none; border-radius: 8px 8px 0 0; background: transparent; padding: 8px 14px; opacity: .75; }
+  nav#abas button:hover { opacity: 1; background: #2b2c33; }
+  nav#abas button.ativa { background: #16171b; opacity: 1; box-shadow: inset 0 -2px 0 #3d5afe; }
+  .moeda { display: inline-block; padding: 1px 8px; border-radius: 99px; font-weight: 700; font-size: 12px; white-space: nowrap; }
+  .moeda.gema { background: #123d5c; color: #7fd3ff; border: 1px solid #2a86c4; }
+  .moeda.ouro { background: #4a3a0c; color: #ffd45e; border: 1px solid #b8891c; }
+  tr.linha-gema td:first-child { box-shadow: inset 3px 0 #2a86c4; }
+  tr.linha-ouro td:first-child { box-shadow: inset 3px 0 #b8891c; }
+  .filtro-moeda { display: flex; gap: 6px; margin-bottom: 8px; }
+  .titulo-filtro { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .titulo-filtro .filtro-moeda { margin-bottom: 0; }
+  .filtro-moeda button.ativo { background: #3d5afe; border-color: #3d5afe; color: #fff; }
+  .nota-op { display: inline-block; min-width: 38px; text-align: center; padding: 2px 6px; border-radius: 6px; font-weight: 800; }
+  .conf-alta { color: #7ee787; } .conf-media { color: #e3b341; } .conf-baixa { color: #ff7b72; }
+  .badge { background: #3d5afe; color: #fff; border-radius: 99px; padding: 0 7px; font-size: 11px; margin-left: 4px; }
+  .badge:empty { display: none; }
+  main { padding: 12px; }
+  .aba[hidden] { display: none !important; }
+  .aba.duas { display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: 12px; align-items: start; }
+  .aba[data-aba="config"] section { max-width: 560px; }
+  section { overflow-x: auto; background: #1e1f24; border: 1px solid #2c2d34; border-radius: 10px; padding: 12px; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #2c2d34; white-space: nowrap; }
+  th { opacity: .7; font-weight: 500; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.velho { opacity: .45; }
+  .grade { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
+  .grade input[type=number], .grade input[type=text] { width: 100%; }
+  .dica { opacity: .6; font-size: 12px; }
+  #logs div { padding: 3px 0; border-bottom: 1px solid #25262c; }
+  #status .grade span:nth-child(odd) { opacity: .7; }
+  textarea { width: 100%; height: 70px; font: 11px monospace; }
+  .lado { display: flex; flex-direction: column; gap: 12px; }
+  #res-consulta { margin-top: 8px; }
+  body.modo-jogo main, body.modo-jogo nav#abas { display: none; }
+</style>
+</head>
+<body>
+<div id="barra">
+  <b>💰 Coletor do Mercado</b>
+  <span id="chip" class="chip cinza">…</span>
+  <span id="resumo" class="dica"></span>
+  <div id="direita">
+    <button id="ligar"></button>
+    <button id="reconectar" title="Abre o jogo de novo (use depois de jogar com a mesma conta em outro lugar)">Reconectar</button>
+    <span id="divisao" title="Quanto da janela fica para o jogo">
+      <button data-div="0.4">◀</button><button data-div="0.6">▶</button>
+    </span>
+    <button id="dividir" title="Jogo de um lado, painel do outro">◧ Dividir tela</button>
+    <button id="ver-jogo" class="prim"></button>
+  </div>
+</div>
+<nav id="abas">
+  <button data-aba="flips" class="ativa">💰 Flips <span id="n-flips" class="badge"></span></button>
+  <button data-aba="melhores">🏆 Melhores notas</button>
+  <button data-aba="itens">📈 Vendas e Ouro → Gema</button>
+  <button data-aba="consulta">🔎 Quanto vale?</button>
+  <button data-aba="situacao">📊 Situação e registro</button>
+  <button data-aba="config">⚙️ Configurações</button>
+</nav>
+<main>
+  <div class="aba" data-aba="flips">
+    <section>
+      <h2>Flips encontrados</h2>
+      <div class="filtro-moeda"><button data-fm="todos" class="ativo">Todos</button><button data-fm="orb">💎 Só gema</button><button data-fm="gold">🪙 Só ouro</button>
+        <label style="margin-left:10px" title="Vendidos (vistos no histórico de vendas), sumidos e vencidos ficam escondidos"><input type="checkbox" id="mostrar-saidos"> mostrar os que já saíram da loja</label></div>
+      <div class="dica" id="sem-alertas">Nenhum ainda. A primeira leitura completa do Mercado leva cerca de uma hora; depois disso os avisos começam.</div>
+      <table id="alertas" hidden>
+        <thead><tr><th>Hora</th><th title="0 a 10: lucro esperado × chance de vender × confiança">Nota de oport.</th><th>Moeda</th><th>Pokemon</th><th>Nv</th><th>P</th><th title="Nota da Calculadora do jogo">Nota</th><th class="num">Preço</th><th class="num" title="Preço de revenda sugerido pelo modelo">Revenda</th><th class="num" title="Lucro se vender nesse preço, já sem taxa e diária">Lucro</th><th class="num" title="Chance de vender na revenda sugerida dentro do prazo">Chance</th><th title="Faixa em que parecidos venderam (25% a 75%) e o tempo típico até vender">Parecidos vendem por</th><th>Confiança</th><th>Vendedor</th><th>Situação</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </div>
+  <div class="aba" data-aba="melhores" hidden>
+    <section>
+      <div class="titulo-filtro">
+        <h2>Pokemon à venda agora com as melhores notas de oportunidade</h2>
+        <div class="filtro-moeda"><button data-fmm="todos" class="ativo">Todos</button><button data-fmm="gold">Ouro</button><button data-fmm="orb">Gemas</button></div>
+      </div>
+      <div class="dica" id="sem-melhores">Calculando… (o modelo precisa de vendas reais; a tabela é refeita a cada poucos minutos)</div>
+      <table id="melhores" hidden>
+        <thead><tr><th title="0 a 10: lucro esperado × chance de vender × confiança">Nota de oport.</th><th>Moeda</th><th>Pokemon</th><th>Nv</th><th>P</th><th title="Nota da Calculadora do jogo">Nota</th><th class="num">Preço</th><th class="num" title="Preço de revenda sugerido pelo modelo">Revenda</th><th class="num" title="Lucro se vender nesse preço, já sem taxa e diária">Lucro</th><th class="num" title="Chance de vender na revenda sugerida dentro do prazo">Chance</th><th title="Faixa em que parecidos venderam (25% a 75%) e o tempo típico até vender">Parecidos vendem por</th><th>Confiança</th><th>Vendedor</th><th>Comprável</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="dica" id="melhores-nota" style="margin-top:6px"></div>
+    </section>
+    <section style="margin-top:12px">
+      <h2>Itens com as melhores notas (comprar em ouro, vender em gema)</h2>
+      <table id="melhores-itens" hidden>
+        <thead><tr><th>Nota de oport.</th><th>Item</th><th class="num">Ouro/gema</th><th class="num">vs. ref.</th><th class="num">🪙/h</th><th class="num">💎/h</th><th class="num">Mediana ouro</th><th class="num">Mediana gema</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="dica" style="margin-top:6px">Nota do item: quanto menos ouro por gema (comparado à sua referência) e quanto mais vende por hora nas duas moedas, maior.</div>
+    </section>
+  </div>
+  <div class="aba" data-aba="itens" hidden>
+    <section>
+      <h2>Itens: Ouro → Gema e quanto vende por hora (últimas 24 h)</h2>
+      <div class="dica" id="sem-itens">Sem vendas ainda. Exporte a tabela de preços no jogo (o arquivo que cai em Downloads é importado sozinho) ou use "Importar vendas (CSV)".</div>
+      <table id="itens" hidden>
+        <thead><tr><th>Item</th><th>Nota de oport.</th><th class="num" title="Quantas unidades venderam em ouro">Qtd ouro</th><th class="num">Mediana ouro</th><th class="num" title="Os 25% mais baratos saíram até este preço">Barato até</th><th class="num" title="Quantas unidades venderam em gema">Qtd gema</th><th class="num">Mediana gema</th><th class="num" title="Ouro gasto para cada gema líquida (depois dos 15%)">Ouro/gema</th><th class="num">vs. ref.</th><th class="num" title="Unidades vendidas por hora em ouro">🪙/h</th><th class="num" title="Unidades vendidas por hora em gema">💎/h</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="dica" id="itens-nota" style="margin-top:6px"></div>
+    </section>
+    <section style="margin-top:12px">
+      <h2>Pokemon mais vendidos (últimas 24 h)</h2>
+      <div class="dica" id="sem-pk">Sem vendas de pokemon ainda.</div>
+      <table id="pk" hidden>
+        <thead><tr><th>Pokemon</th><th class="num">Vendas 💎</th><th class="num">Mediana 💎</th><th class="num">Vendas 🪙</th><th class="num">Mediana 🪙</th><th class="num">Vendas/h</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </div>
+  <div class="aba" data-aba="consulta" hidden>
+    <section>
+      <h2>Quanto vale? (consulta no banco)</h2>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center">
+        <input id="q-nome" placeholder="Pokemon (ex.: Metagross)" style="width:180px" list="q-lista-esp" autocomplete="off">
+        <datalist id="q-lista-esp"></datalist>
+        <label id="q-forma-rot" hidden>Mega <select id="q-forma"></select></label>
+        <label>Shiny <select id="q-shiny"><option value="0">Não</option><option value="1">Sim</option></select></label>
+        <label>Preço em <select id="q-moeda"><option value="gema">💎 Gema</option><option value="ouro">🪙 Ouro</option></select></label>
+        <button id="q-ir" class="prim">Consultar</button>
+      </div>
+      <details id="q-detalhes" style="margin-top:8px">
+        <summary style="cursor:pointer">Mais detalhes (nível, P, nota, TM, IV) — opcional, filtra as listas e afina o preço</summary>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px">
+          <input id="q-nivel" type="number" placeholder="Nível" style="width:80px">
+          <input id="q-p" type="number" placeholder="P (potência)" style="width:100px">
+          <input id="q-nota" type="number" step="0.01" placeholder="Nota" style="width:75px">
+          <input id="q-tm" placeholder="TM (ex.: FIRE)" style="width:110px">
+          <input id="q-iv" type="number" placeholder="IV do stat principal" title="IV (1 a 32) do ATK ou SP.ATK, o que for o principal da espécie" style="width:150px">
+          <button id="q-limpar">Limpar detalhes</button>
+        </div>
+      </details>
+      <div id="res-consulta" class="dica"></div>
+      <h3 id="q-tit-abertos" hidden style="margin:14px 0 6px">À venda na loja agora</h3>
+      <table id="q-abertos" hidden>
+        <thead><tr><th>Moeda</th><th class="num">Preço</th><th>Nv</th><th>P</th><th>Nota</th><th>TM</th><th>IV</th><th>Vendedor</th><th>Anunciado</th><th>Comprável</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <h3 id="q-tit-vendas" hidden style="margin:14px 0 6px">Vendidos</h3>
+      <table id="q-vendas" hidden>
+        <thead><tr><th>Data</th><th>Moeda</th><th class="num">Preço</th><th>Nv</th><th>P</th><th>Nota</th><th>TM</th><th>IV</th><th>Vendedor</th><th>Comprador</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </div>
+  <div class="aba duas" data-aba="situacao" hidden>
+    <section id="status">
+      <h2>Situação</h2>
+      <div class="grade" id="st"></div>
+      <div style="margin-top:10px; display:flex; gap:6px; flex-wrap:wrap">
+        <button id="varrer">Varrer tudo agora</button>
+        <button id="pasta">Abrir pasta dos dados</button>
+        <button id="importar">Importar vendas (CSV)</button>
+      </div>
+    </section>
+    <section>
+      <h2>Registro</h2>
+      <div id="logs"></div>
+    </section>
+  </div>
+  <div class="aba" data-aba="config" hidden>
+    <section>
+      <h2>Regras do aviso</h2>
+      <div class="grade">
+        <span title="Lucro esperado (chance × lucro) sobre o preço de compra">Margem esperada mínima (%)</span><input type="number" id="c-margem" min="1">
+        <span title="Lucro esperado mínimo (chance × lucro)">Lucro esperado mínimo em gema</span><input type="number" id="c-lucroMin" min="0">
+        <span>Parecidos no mínimo</span><input type="number" id="c-amostraMin" min="1">
+        <span>Preço máximo em gema</span><input type="number" id="c-precoMax" min="0">
+        <span>Ouro por gema</span><input type="number" id="c-ouroPorGema">
+        <span>Dias de anúncio na revenda</span><input type="number" id="c-diasRevenda" min="1">
+        <span>Prazo para revender (dias)</span><input type="number" id="c-diasLiquidez" min="1">
+        <span>Chance mínima de vender (%)</span><input type="number" id="c-chance" min="1" max="100">
+        <span>Nota de oportunidade mínima</span><input type="number" id="c-notaMin" min="0" max="10" step="0.5">
+        <span>Recalcular Melhores notas a cada (min)</span><input type="number" id="c-intervaloRankingMin" min="1">
+        <span>Flips em ouro</span><label><input type="checkbox" id="c-coletarOuro"> também procurar pokemon anunciado em 🪙 ouro</label>
+        <span>Lucro esperado mínimo em ouro</span><input type="number" id="c-lucroMinOuro" min="0">
+        <span>Preço máximo em ouro</span><input type="number" id="c-precoMaxOuro" min="0">
+        <span>Código da moeda ouro</span><input type="text" id="c-moedaOuro" title="O valor de &quot;moeda&quot; que o jogo manda quando você escolhe Ouro no Mercado (veja no DevTools)">
+        <span>Taxa por faixa</span><label><input type="checkbox" id="c-taxaPorFaixa"> 13% até 500, 10% até 5.000, 7,5% acima</label>
+      </div>
+      <h2 style="margin-top:14px">Ritmo (para não pesar no servidor)</h2>
+      <div class="grade">
+        <span>Segundos entre pedidos</span><input type="number" id="c-esperaPaginaS" min="2">
+        <span>Olhar recentes a cada (s)</span><input type="number" id="c-intervaloRecentesS" min="20">
+        <span>Histórico de vendas a cada (s)</span><input type="number" id="c-intervaloHistoricoS" min="15">
+        <span>Ler histórico de vendas</span><label><input type="checkbox" id="c-lerHistorico"> vendas reais, direto do jogo</label>
+        <span>Leitura completa a cada (h)</span><input type="number" id="c-varreduraHoras" min="0">
+      </div>
+      <h2 style="margin-top:14px">Avisos</h2>
+      <div class="grade">
+        <span>No PC</span><label><input type="checkbox" id="c-avisarPC"> notificação do sistema</label>
+        <span>Tópico ntfy</span><input type="text" id="c-topico" placeholder="o mesmo do launcher">
+      </div>
+      <details style="margin-top:10px"><summary class="dica">Avançado: pedido do Mercado</summary>
+        <p class="dica">Se o coletor não receber resposta, copie no DevTools (aba Rede, WS, Mensagens) um pedido market.listar que o jogo mandou e cole aqui.</p>
+        <textarea id="c-modeloPedido" spellcheck="false"></textarea>
+      </details>
+      <div style="margin-top:10px; display:flex; gap:6px">
+        <button class="prim" id="salvar">Salvar</button>
+        <button id="testar">Testar ntfy</button>
+        <span id="salvo" class="dica"></span>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const api = window.coletor;
+  const fmt = (n) => n == null ? '–' : Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+  // Valor com a unidade da moeda: "123 💎" ou "48,5M 🪙"
+  const val = (v, gema) => v == null ? '–' : gema ? `${fmt(v)} 💎` : (Math.abs(v) >= 1e6 ? (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'M 🪙' : fmt(v) + ' 🪙');
+  const taxaGema = (p) => { let t = Math.min(p, 500) * 0.13; if (p > 500) t += (Math.min(p, 5000) - 500) * 0.10; if (p > 5000) t += (p - 5000) * 0.075; return t; };
+  const porHora = (v) => v == null ? '–' : v >= 10 ? fmt(v) : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const hora = (t) => t ? new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '–';
+  const dataHora = (t) => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'nunca';
+  let dados = null, modo = 'painel', formPreenchido = false;
+
+  const ESTADOS = {
+    coletando: ['Coletando', 'ok'], desligado: ['Pausado', 'cinza'], derrubado: ['Conta aberta em outro lugar', 'ruim'],
+    'pausa-usuario': ['Esperando você sair do Mercado', 'alerta'], erro: ['Com problema', 'ruim'],
+  };
+
+  function celula(tr, texto, cls) { const td = document.createElement('td'); td.textContent = texto; if (cls) td.className = cls; tr.append(td); }
+
+  function desenhar() {
+    const { cfg, status: s, alertas, logs } = dados;
+    const [rot, cor] = ESTADOS[s.estado] || ['?', 'cinza'];
+    $('#chip').textContent = rot; $('#chip').className = 'chip ' + cor;
+    $('#resumo').textContent = `${fmt(s.abertos)} anúncios abertos · última leitura ${hora(s.ultimaLeitura)}` +
+      (s.varredura ? ` · varrendo ${s.varredura.moeda} página ${s.varredura.pagina}${s.varredura.totalPaginas ? ' de ' + s.varredura.totalPaginas : ''}` : '');
+    $('#ligar').textContent = cfg.ligado ? '⏸ Pausar' : '▶ Ligar';
+    $('#ver-jogo').textContent = modo === 'jogo' ? '← Voltar ao painel' : modo === 'dividida' ? '✕ Fechar o jogo' : 'Ver o jogo / fazer login';
+    $('#ver-jogo').title = modo === 'dividida' ? 'Esconde o jogo (ele continua coletando escondido)' : '';
+    $('#dividir').textContent = modo === 'dividida' ? '⬜ Só o jogo' : '◧ Dividir tela';
+    $('#dividir').title = modo === 'dividida' ? 'Jogo na janela inteira' : 'Jogo de um lado, painel do outro';
+    document.body.classList.toggle('modo-jogo', modo === 'jogo');
+    document.body.classList.toggle('modo-dividida', modo === 'dividida');
+    if (modo === 'jogo') return;
+
+    const st = $('#st'); st.innerHTML = '';
+    const linha = (a, b) => { const x = document.createElement('span'); x.textContent = a; const y = document.createElement('span'); y.textContent = b; st.append(x, y); };
+    linha('Estado', rot + (s.ultimoErro ? ` (${s.ultimoErro})` : ''));
+    linha('Anúncios no banco', `${fmt(s.abertos)} abertos, ${fmt(s.total)} no total, ${fmt(s.especies)} espécies`);
+    linha('Prováveis vendas (7 dias)', fmt(s.vendidos7d));
+    linha('Última leitura completa', dataHora(s.ultimaVarredura));
+    linha('Vendas concluídas no banco', dados.vendas?.n ? `${fmt(dados.vendas.n)} (${fmt(dados.vendas.doJogo || 0)} lidas do jogo), de ${dataHora(dados.vendas.de)} a ${dataHora(dados.vendas.ate)}` : 'nenhuma');
+    linha('Última leitura do histórico', cfg.lerHistorico === false ? 'desligada' : dataHora(s.ultimoHistorico));
+    linha('Pedidos na última hora', fmt(s.pedidosHora));
+    linha('Fila de conferência', fmt(s.fila));
+    if (!s.filtroEspecieOk) linha('Aviso', 'filtro por espécie não funcionou; avisos sem reconferir preço');
+
+    const naAbaFlips = localStorage.getItem('aba') === 'flips' || !localStorage.getItem('aba');
+    if (naAbaFlips) localStorage.setItem('flipsVistos', String(alertas[0]?.em || 0));
+    const novos = alertas.filter(a => a.em > Number(localStorage.getItem('flipsVistos') || 0)).length;
+    $('#n-flips').textContent = novos ? String(novos) : '';
+    const tb = $('#alertas tbody'); tb.innerHTML = '';
+    $('#alertas').hidden = !alertas.length; $('#sem-alertas').hidden = !!alertas.length;
+    const filtroMoeda = localStorage.getItem('filtroMoeda') || 'todos';
+    document.querySelectorAll('[data-fm]').forEach(b => b.classList.toggle('ativo', b.dataset.fm === filtroMoeda));
+    const mostrarSaidos = localStorage.getItem('mostrarSaidos') === '1';
+    $('#mostrar-saidos').checked = mostrarSaidos;
+    let mostrados = 0;
+    for (const a of alertas) {
+      const gema = (a.moeda || 'orb') === 'orb';
+      if (filtroMoeda === 'orb' && !gema) continue;
+      if (filtroMoeda === 'gold' && gema) continue;
+      if (!mostrarSaidos && a.estado && a.estado !== 'aberto') continue;
+      const tr = linhaOportunidade(a, dataHora(a.em));
+      if (a.estado && a.estado !== 'aberto') tr.className += ' velho';
+      celula(tr, { aberto: 'à venda', vendido: 'vendido ✓', sumiu: 'sumiu (vendido?)', expirou: 'expirou', retirado: 'reanunciado/retirado' }[a.estado] || a.estado || '?');
+      tb.append(tr); mostrados++;
+    }
+    if (alertas.length && !mostrados) { $('#alertas').hidden = true; $('#sem-alertas').hidden = false; $('#sem-alertas').textContent = 'Nenhum flip ainda à venda. Os que já saíram da loja estão escondidos (marque "mostrar os que já saíram").'; }
+    else $('#sem-alertas').textContent = 'Nenhum ainda. A primeira leitura completa do Mercado leva cerca de uma hora; depois disso os avisos começam.';
+
+    const ti = $('#itens tbody'); ti.innerHTML = '';
+    const itens = dados.itens || [];
+    $('#itens').hidden = !itens.length; $('#sem-itens').hidden = !!itens.length;
+    const mi = (v) => v == null ? '–' : (v >= 1e6 ? (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'M' : fmt(v));
+    for (const it of itens) {
+      const tr = document.createElement('tr');
+      celula(tr, it.nome); tr.append(seloNota(it.notaOport));
+      celula(tr, fmt(it.qtdOuro), 'num'); celula(tr, mi(it.medOuro), 'num'); celula(tr, mi(it.p25Ouro), 'num');
+      celula(tr, fmt(it.qtdGema), 'num'); celula(tr, fmt(it.medGema), 'num');
+      celula(tr, mi(it.ouroPorGema), 'num');
+      celula(tr, it.ouroPorGema ? (it.ouroPorGema / cfg.ouroPorGema > 1 ? '+' : '') + Math.round((it.ouroPorGema / cfg.ouroPorGema - 1) * 100) + '%' : '–', 'num');
+      celula(tr, porHora(it.ouroPorHora), 'num'); celula(tr, porHora(it.gemaPorHora), 'num');
+      ti.append(tr);
+    }
+    const pk = dados.maisVendidos?.lista || [];
+    const tp = $('#pk tbody'); tp.innerHTML = '';
+    $('#pk').hidden = !pk.length; $('#sem-pk').hidden = !!pk.length;
+    for (const x of pk) {
+      const tr = document.createElement('tr');
+      celula(tr, x.nome); celula(tr, fmt(x.vendasGema), 'num'); celula(tr, val(x.medGema, true), 'num');
+      celula(tr, fmt(x.vendasOuro), 'num'); celula(tr, val(x.medOuro, false), 'num'); celula(tr, porHora(x.porHora), 'num');
+      tp.append(tr);
+    }
+    $('#itens-nota').textContent = `🪙/h e 💎/h = unidades vendidas por hora em cada moeda (liquidez). Ouro por gema = mediana em ouro ÷ gemas que você recebe vendendo pela mediana em gema. Quanto menor, melhor. Referência: ${mi(cfg.ouroPorGema)} por gema (campo "Ouro por gema"). Ficam de fora: vendas para a própria conta secundária, pedras (pedra comprada não pode ser revendida) e itens com menos de 3 vendas em gema.`;
+
+    desenharMelhores();
+    const lg = $('#logs'); lg.innerHTML = '';
+    for (const l of logs) { const d = document.createElement('div'); d.textContent = `${hora(l.em)}  ${l.texto}`; lg.append(d); }
+
+    if (!formPreenchido) {
+      formPreenchido = true;
+      $('#c-margem').value = Math.round(cfg.margemMin * 100);
+      for (const k of ['lucroMin', 'amostraMin', 'precoMax', 'ouroPorGema', 'diasRevenda', 'esperaPaginaS', 'intervaloRecentesS', 'varreduraHoras', 'lucroMinOuro', 'precoMaxOuro', 'moedaOuro', 'intervaloHistoricoS', 'diasLiquidez', 'notaMin', 'intervaloRankingMin']) $('#c-' + k).value = cfg[k];
+      $('#c-chance').value = Math.round((cfg.chanceMin ?? 0.5) * 100);
+      $('#c-lerHistorico').checked = cfg.lerHistorico !== false;
+      $('#c-coletarOuro').checked = !!cfg.coletarOuro;
+      $('#c-taxaPorFaixa').checked = cfg.taxaPorFaixa; $('#c-avisarPC').checked = cfg.avisarPC;
+      $('#c-topico').value = cfg.ntfy.topico; $('#c-modeloPedido').value = cfg.modeloPedido;
+    }
+  }
+
+  // Abas: lembra a última aberta
+  function abrirAba(nome) {
+    document.querySelectorAll('nav#abas button').forEach(b => b.classList.toggle('ativa', b.dataset.aba === nome));
+    document.querySelectorAll('main .aba').forEach(d => { d.hidden = d.dataset.aba !== nome; });
+    localStorage.setItem('aba', nome);
+    if (nome === 'flips') localStorage.setItem('flipsVistos', String(dados?.alertas?.[0]?.em || 0));
+    if (dados) desenhar();
+  }
+  document.querySelectorAll('nav#abas button').forEach(b => b.onclick = () => abrirAba(b.dataset.aba));
+
+  // Selo colorido da nota de oportunidade (0 a 10)
+  function seloNota(n) {
+    const td = document.createElement('td');
+    if (n == null) { td.textContent = '–'; return td; }
+    const sp = document.createElement('span'); sp.className = 'nota-op';
+    const h = Math.max(0, Math.min(120, n * 12)); // 0 vermelho -> 120 verde
+    sp.style.background = `hsl(${h} 55% 28%)`; sp.style.color = `hsl(${h} 90% 80%)`;
+    sp.textContent = Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    td.append(sp); return td;
+  }
+  const prazo = (h) => h == null ? '' : h < 24 ? ` em ~${Math.max(1, Math.round(h))} h` : ` em ~${(h / 24).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} dia(s)`;
+  // Uma linha de oportunidade (flip avisado ou anúncio da tabela Melhores notas)
+  function linhaOportunidade(a, primeiraCelula) {
+    const gema = (a.moeda || 'orb') === 'orb';
+    const tr = document.createElement('tr');
+    tr.className = gema ? 'linha-gema' : 'linha-ouro';
+    if (primeiraCelula != null) celula(tr, primeiraCelula);
+    tr.append(seloNota(a.notaOport));
+    const tdM = document.createElement('td'); const selo = document.createElement('span');
+    selo.className = 'moeda ' + (gema ? 'gema' : 'ouro'); selo.textContent = gema ? '💎 Gema' : '🪙 Ouro'; tdM.append(selo); tr.append(tdM);
+    celula(tr, a.nome + (a.shiny ? ' ✨' : '') + (a.tm ? ' TM ' + a.tm : ''));
+    celula(tr, fmt(a.nivel)); celula(tr, a.p ?? '–'); celula(tr, a.nota ?? '–');
+    celula(tr, val(a.preco, gema), 'num'); celula(tr, val(a.revenda, gema), 'num'); celula(tr, val(a.lucro, gema), 'num');
+    celula(tr, a.chance != null ? `${Math.round(a.chance * 100)}% em ${a.dias || 2}d` : (a.margem != null ? `margem ${Math.round(a.margem * 100)}%` : '–'), 'num');
+    celula(tr, a.faixaMin != null ? `${val(Math.round(a.faixaMin), gema)} a ${val(Math.round(a.faixaMax), gema)}${prazo(a.tempoH)}` : '–');
+    const tdC = document.createElement('td'); tdC.textContent = a.confianca ? (a.confianca === 'baixa' ? '⚠️ baixa' : a.confianca) : '–';
+    tdC.className = a.confianca === 'alta' ? 'conf-alta' : a.confianca === 'média' ? 'conf-media' : a.confianca === 'baixa' ? 'conf-baixa' : '';
+    tr.append(tdC);
+    celula(tr, a.vendedor);
+    return tr;
+  }
+
+  function desenharMelhores() {
+    const filtro = localStorage.getItem('filtroMelhores') || 'todos';
+    document.querySelectorAll('[data-fmm]').forEach(b => b.classList.toggle('ativo', b.dataset.fmm === filtro));
+    const todos = dados.melhores || [];
+    const m = filtro === 'todos' ? todos : todos.filter(a => ((a.moeda || 'orb') === 'orb') === (filtro === 'orb'));
+    const tb = $('#melhores tbody'); tb.innerHTML = '';
+    $('#melhores').hidden = !m.length; $('#sem-melhores').hidden = !!m.length;
+    $('#sem-melhores').textContent = todos.length ? `Nenhum pokemon em ${filtro === 'orb' ? 'gemas' : 'ouro'} na lista agora.` : 'Calculando… (o modelo precisa de vendas reais; a tabela é refeita a cada poucos minutos)';
+    for (const a of m) { const tr = linhaOportunidade(a, null); celula(tr, hora(a.compravelEm)); tb.append(tr); }
+    $('#melhores-nota').textContent = `Recalculada às ${hora(dados.ultimoRanking)} com ${fmt(dados.modeloInfo?.vendas || 0)} vendas de pokemon no modelo. ` +
+      'Nota de oportunidade (0 a 10) = lucro esperado sobre o preço × chance de vender no prazo × confiança. Não é a Nota da Calculadora do jogo.';
+    const it = [...(dados.itens || [])].filter(x => x.notaOport != null).sort((a, b) => b.notaOport - a.notaOport);
+    const ti = $('#melhores-itens tbody'); ti.innerHTML = '';
+    $('#melhores-itens').hidden = !it.length;
+    const mi = (v) => v == null ? '–' : (v >= 1e6 ? (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'M' : fmt(v));
+    for (const x of it) {
+      const tr = document.createElement('tr');
+      tr.append(seloNota(x.notaOport)); celula(tr, x.nome); celula(tr, mi(x.ouroPorGema), 'num');
+      celula(tr, (x.ouroPorGema / dados.cfg.ouroPorGema > 1 ? '+' : '') + Math.round((x.ouroPorGema / dados.cfg.ouroPorGema - 1) * 100) + '%', 'num');
+      celula(tr, porHora(x.ouroPorHora), 'num'); celula(tr, porHora(x.gemaPorHora), 'num');
+      celula(tr, mi(x.medOuro) + ' 🪙', 'num'); celula(tr, fmt(x.medGema) + ' 💎', 'num');
+      ti.append(tr);
+    }
+  }
+
+  async function atualizar() { dados = await api.dados(); desenhar(); }
+
+  $('#ligar').onclick = () => api.enviar({ tipo: 'config', valores: { ligado: !dados.cfg.ligado } });
+  $('#ver-jogo').onclick = () => api.enviar({ tipo: 'modo', valor: modo === 'painel' ? 'jogo' : 'painel' });
+  $('#dividir').onclick = () => api.enviar({ tipo: 'modo', valor: modo === 'dividida' ? 'jogo' : 'dividida' });
+  let divisaoAtual = 0.55;
+  document.querySelectorAll('[data-div]').forEach(b => b.onclick = () => {
+    // ◀ diminui o jogo, ▶ aumenta (de 5 em 5%, entre 25% e 75%)
+    divisaoAtual = Math.min(0.75, Math.max(0.25, divisaoAtual + (Number(b.dataset.div) < 0.5 ? -0.05 : 0.05)));
+    api.enviar({ tipo: 'divisao', valor: divisaoAtual });
+  });
+  $('#reconectar').onclick = () => api.enviar({ tipo: 'reconectar' });
+  $('#varrer').onclick = () => api.enviar({ tipo: 'varrer' });
+  document.querySelectorAll('[data-fm]').forEach(b => b.onclick = () => { localStorage.setItem('filtroMoeda', b.dataset.fm); desenhar(); });
+  document.querySelectorAll('[data-fmm]').forEach(b => b.onclick = () => { localStorage.setItem('filtroMelhores', b.dataset.fmm); if (dados) desenharMelhores(); });
+  $('#mostrar-saidos').onchange = (e) => { localStorage.setItem('mostrarSaidos', e.target.checked ? '1' : '0'); if (dados) desenhar(); };
+  $('#importar').onclick = () => api.enviar({ tipo: 'importar' });
+  $('#pasta').onclick = () => api.enviar({ tipo: 'pasta' });
+  $('#testar').onclick = () => { $('#salvo').textContent = 'Enviando…'; api.enviar({ tipo: 'testar-ntfy' }); };
+  $('#salvar').onclick = () => {
+    const v = { margemMin: Number($('#c-margem').value) / 100, taxaPorFaixa: $('#c-taxaPorFaixa').checked, avisarPC: $('#c-avisarPC').checked,
+      topico: $('#c-topico').value.trim(), modeloPedido: $('#c-modeloPedido').value };
+    for (const k of ['lucroMin', 'amostraMin', 'precoMax', 'ouroPorGema', 'diasRevenda', 'esperaPaginaS', 'intervaloRecentesS', 'varreduraHoras', 'lucroMinOuro', 'precoMaxOuro', 'intervaloHistoricoS', 'diasLiquidez', 'notaMin', 'intervaloRankingMin']) v[k] = $('#c-' + k).value;
+    v.chanceMin = Number($('#c-chance').value) / 100;
+    v.lerHistorico = $('#c-lerHistorico').checked;
+    v.coletarOuro = $('#c-coletarOuro').checked; v.moedaOuro = $('#c-moedaOuro').value;
+    if (v.topico && !/^[A-Za-z0-9_-]{1,64}$/.test(v.topico)) { $('#salvo').textContent = 'Tópico: só letras, números, - e _'; return; }
+    if (v.modeloPedido) { try { JSON.parse(v.modeloPedido); } catch { $('#salvo').textContent = 'O pedido colado não é um JSON válido.'; return; } }
+    api.enviar({ tipo: 'config', valores: v });
+    $('#salvo').textContent = 'Salvo.';
+  };
+  // Nomes para o autocompletar e, ao escolher a espécie, as formas Mega que ela tem (o campo Mega só aparece se tiver)
+  api.consultar({ listaNomes: true }).then(r => {
+    const dl = $('#q-lista-esp');
+    for (const n of r.nomes || []) { const o = document.createElement('option'); o.value = n; dl.append(o); }
+  });
+  let formasPara = null;
+  async function atualizarFormas() {
+    const nome = $('#q-nome').value.trim();
+    if (nome === formasPara) return;
+    formasPara = nome;
+    const sel = $('#q-forma'); sel.innerHTML = '';
+    $('#q-forma-rot').hidden = true;
+    if (!nome) return;
+    const r = await api.consultar({ nome, soFormas: true });
+    if (formasPara !== nome || r.erro || !r.megas?.length) return;
+    const nao = document.createElement('option'); nao.value = ''; nao.textContent = 'Não'; sel.append(nao);
+    for (const m of r.megas) {
+      const o = document.createElement('option'); o.value = m.id;
+      o.textContent = r.megas.length > 1 ? 'Sim: ' + m.nome : 'Sim'; sel.append(o);
+    }
+    if (r.megas.some(m => m.id === r.escolhida)) sel.value = String(r.escolhida); // digitou "Mega Metagross"
+    $('#q-forma-rot').hidden = false;
+  }
+  let tFormas = null;
+  $('#q-nome').addEventListener('input', () => { clearTimeout(tFormas); tFormas = setTimeout(atualizarFormas, 300); });
+  $('#q-nome').addEventListener('change', atualizarFormas);
+  $('#q-nome').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#q-ir').click(); });
+  $('#q-limpar').onclick = () => { for (const id of ['q-nivel', 'q-p', 'q-nota', 'q-tm', 'q-iv']) $('#' + id).value = ''; };
+
+  function listaConsulta(tabela, titulo, linhas, montar, texto) {
+    const tb = $(tabela + ' tbody'); tb.innerHTML = '';
+    $(tabela).hidden = !linhas.length; $(titulo).hidden = false;
+    $(titulo).textContent = texto;
+    for (const l of linhas) { const tr = document.createElement('tr'); montar(tr, l); tb.append(tr); }
+  }
+  function seloMoedaCel(tr, moeda) {
+    const td = document.createElement('td'); const s = document.createElement('span');
+    const g = (moeda || 'orb') === 'orb';
+    s.className = 'moeda ' + (g ? 'gema' : 'ouro'); s.textContent = g ? '💎 Gema' : '🪙 Ouro'; td.append(s); tr.append(td);
+  }
+
+  $('#q-ir').onclick = async () => {
+    await atualizarFormas();
+    const r = await api.consultar({ nome: $('#q-nome').value, forma: $('#q-forma-rot').hidden ? '' : $('#q-forma').value,
+      nivel: $('#q-nivel').value, p: $('#q-p').value, nota: $('#q-nota').value, tm: $('#q-tm').value.trim(), shiny: $('#q-shiny').value === '1',
+      moeda: $('#q-moeda').value, iv: $('#q-iv').value });
+    const box = $('#res-consulta');
+    for (const id of ['#q-abertos', '#q-vendas', '#q-tit-abertos', '#q-tit-vendas']) $(id).hidden = true;
+    if (r.erro) { box.textContent = r.erro; return; }
+    const quem = `${r.nome}${r.shiny ? ' ✨ shiny' : ''}`;
+    const sufixo = r.filtrado ? ' (só os parecidos com os detalhes)' : '';
+    listaConsulta('#q-abertos', '#q-tit-abertos', r.listaLoja || [], (tr, a) => {
+      const g = a.moeda === 'orb';
+      seloMoedaCel(tr, a.moeda); celula(tr, val(a.preco, g), 'num'); celula(tr, fmt(a.nivel)); celula(tr, a.p ?? '–');
+      celula(tr, a.nota ?? '–'); celula(tr, a.tm || '–'); celula(tr, a.ivPrin ?? '–'); celula(tr, a.vendedor || '?');
+      celula(tr, dataHora(a.criadoEm)); celula(tr, hora(a.compravelEm));
+    }, `À venda na loja agora: ${quem} — ${fmt((r.listaLoja || []).length)}${sufixo}` + ((r.listaLoja || []).length ? '' : ' (nenhum)'));
+    listaConsulta('#q-vendas', '#q-tit-vendas', r.listaVendas || [], (tr, v) => {
+      const g = v.moeda === 'orb';
+      celula(tr, dataHora(v.em)); seloMoedaCel(tr, v.moeda); celula(tr, val(v.unitario, g), 'num'); celula(tr, v.nivel != null ? fmt(v.nivel) : '–');
+      celula(tr, v.p ?? '–'); celula(tr, v.nota ?? '–'); celula(tr, v.tm || '–'); celula(tr, v.ivPrin ?? '–');
+      celula(tr, v.vendedor || '?'); celula(tr, (v.comprador || '?') + (v.mesmaPessoa ? ' (conta da mesma pessoa)' : ''));
+    }, `Vendidos: ${quem} — ${fmt((r.listaVendas || []).length)}${(r.listaVendas || []).length >= 300 ? ' (os 300 mais recentes)' : ''}${sufixo}` + ((r.listaVendas || []).length ? '' : ' (nenhuma venda no banco)'));
+    const g = r.moeda === 'orb', v = (x) => val(x, g);
+    box.innerHTML = '';
+    const p1 = document.createElement('div');
+    const m = r.modelo;
+    if (m) {
+      p1.textContent = `${g ? '💎 Em gema' : '🪙 Em ouro'} · ${r.nome}: parecidos vendem por ${v(Math.round(m.faixaMin))} a ${v(Math.round(m.faixaMax))}` +
+        `${prazo(m.tempoH)} (preço justo ~${v(Math.round(m.centro))}).` +
+        (m.demoraAcima ? ` Acima de ~${v(Math.round(m.demoraAcima))} demora ou não sai em ${m.dias} dia(s).` : '') +
+        ` Base: ${fmt(m.vendas)} vendas, ${Math.round(m.mesmaEspecie * 100)}% da mesma espécie, confiança ${m.confianca}.`;
+      box.append(p1);
+      const t = document.createElement('table'); t.style.marginTop = '6px'; t.style.width = 'auto';
+      const h = document.createElement('tr'); ['Se anunciar por', `Chance de vender em ${m.dias} dia(s)`, 'Você recebe'].forEach(x => { const th = document.createElement('th'); th.textContent = x; h.append(th); }); t.append(h);
+      for (const l of m.tabela) {
+        const tr = document.createElement('tr');
+        const liquido = g ? l.preco - taxaGema(l.preco) : l.preco * 0.85;
+        celula(tr, v(l.preco), 'num'); celula(tr, Math.round(l.chance * 100) + '%', 'num'); celula(tr, v(Math.round(liquido)), 'num');
+        t.append(tr);
+      }
+      box.append(t);
+    } else {
+      p1.textContent = `${g ? '💎 Em gema' : '🪙 Em ouro'} · ${r.nome}: o modelo ainda não tem vendas suficientes. ` +
+        `Anúncios parecidos: ${r.abertos} · mais barato ${v(r.menorAberto)} · mediana ${v(r.medAbertos)}.`;
+      box.append(p1);
+    }
+  };
+
+  api.aoEvento((ev) => {
+    if (ev.tipo === 'modo') { modo = ev.modo; if (ev.divisao) divisaoAtual = ev.divisao; }
+    if (ev.tipo === 'teste-ntfy') $('#salvo').textContent = ev.ok ? '✅ Enviado, olhe o celular.' : '❌ Falhou. Confira o tópico.';
+    atualizar();
+  });
+  atualizar().then(() => abrirAba(localStorage.getItem('aba') || 'flips'));
+  setInterval(atualizar, 3000);
+</script>
+</body>
+</html>
